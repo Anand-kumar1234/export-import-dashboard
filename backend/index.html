@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Christmas Tree — Interactive Three.js Builder</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js (r128) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Fira+Code:wght@400;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #071321;
+            font-family: 'Inter', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        .font-festive {
+            font-family: 'Cinzel', serif;
+        }
+        .font-code {
+            font-family: 'Fira Code', monospace;
+        }
+        .title-glow {
+            text-shadow: 0 0 22px rgba(255, 215, 0, 0.75), 0 0 42px rgba(255, 140, 0, 0.45);
+        }
+        .glass-panel {
+            background: rgba(7, 19, 33, 0.72);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 215, 0, 0.28);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        .dock-btn {
+            transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .dock-btn:hover {
+            transform: translateY(-2px);
+        }
+        .dock-btn:active {
+            transform: translateY(0) scale(0.96);
+        }
+        #buildProgressBar {
+            transition: width 0.25s ease-out;
+        }
+    </style>
+</head>
+<body class="relative select-none">
+
+    <!-- Floating Festive Header -->
+    <div id="greetingHeader" class="fixed top-5 left-0 right-0 text-center pointer-events-none opacity-0 transition-opacity duration-1000 z-10 px-4">
+        <h1 class="font-festive text-3xl sm:text-5xl font-bold text-[#ffeaa7] title-glow tracking-wider">
+            Merry Christmas
+        </h1>
+        <p class="text-xs sm:text-sm text-amber-100/90 mt-1 tracking-widest uppercase">
+            Drag to rotate 360° &bull; Built in real-time 3D
+        </p>
+    </div>
+
+    <!-- Surprise Developer Code Wish Card (reveals after tree builds) -->
+    <div id="codeWishCard" class="fixed top-24 left-4 right-4 sm:left-6 sm:right-auto sm:w-80 glass-panel rounded-2xl p-4 shadow-2xl z-20 opacity-0 -translate-y-4 pointer-events-none transition-all duration-1000">
+        <div class="flex items-center justify-between mb-2.5 pb-2 border-b border-amber-200/15">
+            <div class="flex items-center space-x-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                <span class="font-code text-[11px] text-amber-100/70 ml-1.5">christmas_wish.js</span>
+            </div>
+            <button onclick="hideCodeCard()" class="text-amber-100/50 hover:text-amber-100 text-xs cursor-pointer" title="Hide">✕</button>
+        </div>
+        <pre class="font-code text-[11px] sm:text-xs leading-relaxed text-amber-50 overflow-x-auto"><span class="text-purple-300">while</span> (<span class="text-sky-300">yourLife</span>) {
+  <span class="text-emerald-300">bugs</span> = <span class="text-amber-300">0</span>;
+  <span class="text-emerald-300">coffee</span>.<span class="text-sky-300">refill</span>();
+  <span class="text-emerald-300">happiness</span>++;
+  <span class="text-emerald-300">success</span> *= <span class="text-amber-300">Infinity</span>;
+
+  <span class="text-purple-300">if</span> (<span class="text-sky-300">today</span> === <span class="text-rose-300">"Christmas"</span>) {
+    <span class="text-sky-300">console</span>.<span class="text-amber-200">log</span>(<span class="text-emerald-200">"Merry Christmas! 🎄"</span>);
+  }
+}</pre>
+    </div>
+
+    <!-- Three.js Container -->
+    <div id="canvas-container" class="w-full h-screen"></div>
+
+    <!-- Enhanced Developer Status & Controls Dock -->
+    <div class="fixed bottom-5 left-3 right-3 sm:left-6 sm:right-6 flex justify-center z-20 pointer-events-none">
+        <div class="glass-panel rounded-3xl px-4 py-3 sm:px-5 sm:py-3.5 max-w-3xl w-full pointer-events-auto relative overflow-hidden">
+            <!-- Subtle Glowing Top Progress Line -->
+            <div class="absolute top-0 left-0 right-0 h-[2.5px] bg-white/10">
+                <div id="buildProgressBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-400 shadow-[0_0_12px_rgba(255,215,0,0.85)]" style="width: 0%;"></div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <!-- Left: Terminal Status Badge -->
+                <div class="flex items-center space-x-2.5 bg-black/35 border border-white/10 rounded-full px-3.5 py-1.5 min-w-0">
+                    <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0"></span>
+                    <div class="font-code text-[11px] sm:text-xs text-amber-100 truncate">
+                        <span class="text-emerald-400 font-semibold">tree</span>.<span class="text-sky-300">status</span>
+                        <span class="text-white/40 mx-1">=</span>
+                        <span id="statusText" class="text-amber-200">"Booting 3D Engine..."</span>;
+                    </div>
+                </div>
+
+                <!-- Right: Styled Action Pill Buttons -->
+                <div class="flex items-center flex-wrap justify-center sm:justify-end gap-2">
+                    <button onclick="toggleCodeCard()" class="dock-btn px-3 py-1.5 bg-gradient-to-r from-purple-500/25 to-indigo-500/25 hover:from-purple-500/40 hover:to-indigo-500/40 border border-purple-400/40 text-purple-100 text-xs font-semibold rounded-full shadow-lg shadow-purple-900/25 cursor-pointer flex items-center gap-1.5">
+                        <span class="font-code text-[11px]">&lt;/&gt;</span> Wish Code
+                    </button>
+                    <button onclick="launchFirework()" class="dock-btn px-3 py-1.5 bg-gradient-to-r from-rose-500/25 to-orange-500/25 hover:from-rose-500/40 hover:to-orange-500/40 border border-rose-400/40 text-rose-100 text-xs font-semibold rounded-full shadow-lg shadow-rose-900/25 cursor-pointer flex items-center gap-1.5">
+                        <span>✨</span> Fireworks
+                    </button>
+                    <button id="toggleRotateBtn" onclick="toggleAutoRotate()" class="dock-btn px-3 py-1.5 bg-gradient-to-r from-sky-500/25 to-cyan-500/25 hover:from-sky-500/40 hover:to-cyan-500/40 border border-sky-400/40 text-sky-100 text-xs font-semibold rounded-full shadow-lg shadow-sky-900/25 cursor-pointer">
+                        ⟳ Auto-Spin: ON
+                    </button>
+                    <button onclick="replayBuild()" class="dock-btn px-3.5 py-1.5 bg-gradient-to-r from-amber-400/90 to-yellow-500/90 hover:from-amber-300 hover:to-yellow-400 text-slate-950 text-xs font-bold rounded-full shadow-lg shadow-amber-500/30 cursor-pointer flex items-center gap-1">
+                        <span>↻</span> Replay 3D
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 3D Interactive Christmas Tree Builder using Three.js
+         * Features:
+         * - Real-time sequential 3D assembly animation
+         * - Smooth 360° mouse & touch camera orbiting
+         * - Layered pine foliage, wooden trunk, wrapped gifts
+         * - Spiraling golden tinsel garland & glossy glass ornaments
+         * - Twinkling warm fairy lights & glowing 3D star topper
+         * - 3D falling snow particle system
+         */
+        let scene, camera, renderer;
+        let treeGroup;
+        let buildItems = []; // Elements that animate into place sequentially
+        let fairyLights = [];
+        let snowSystem, snowPositions;
+        let starMesh, starGlowMesh;
+        let magicDust, fireworks = [];
+        let fireworksLaunchedOnce = false;
+
+        let buildTime = 0;
+        let isAutoRotating = true;
+
+        // Camera Orbit State
+        let isDragging = false;
+        let prevPointer = { x: 0, y: 0 };
+        let camAngle = { theta: 0, phi: Math.PI / 2.25 };
+        let camRadius = 15.5;
+        const lookTarget = new THREE.Vector3(0, 3.6, 0);
+
+        const statusTextEl = document.getElementById('statusText');
+        const statusDotEl = document.getElementById('statusDot');
+        const greetingHeader = document.getElementById('greetingHeader');
+        const codeWishCard = document.getElementById('codeWishCard');
+        const toggleRotateBtn = document.getElementById('toggleRotateBtn');
+        const buildProgressBar = document.getElementById('buildProgressBar');
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene & Atmospheric Fog
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x071321);
+            scene.fog = new THREE.FogExp2(0x071321, 0.032);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            updateCameraPosition();
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // Lighting Setup
+            const ambientLight = new THREE.AmbientLight(0x88aadd, 0.55);
+            scene.add(ambientLight);
+
+            const hemiLight = new THREE.HemisphereLight(0xaad4ff, 0x221100, 0.6);
+            scene.add(hemiLight);
+
+            const keyLight = new THREE.DirectionalLight(0xfff0d4, 1.1);
+            keyLight.position.set(10, 18, 12);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 1024;
+            keyLight.shadow.mapSize.height = 1024;
+            scene.add(keyLight);
+
+            // Warm point light inside the tree for cozy internal glow
+            const treeWarmLight = new THREE.PointLight(0xffb74d, 2.2, 16);
+            treeWarmLight.position.set(0, 4.2, 0);
+            scene.add(treeWarmLight);
+
+            // Subtle cool moonlight rim from behind
+            const rimLight = new THREE.DirectionalLight(0x64b5f6, 0.75);
+            rimLight.position.set(-10, 12, -14);
+            scene.add(rimLight);
+
+            // Snowy Ground Plane
+            const groundGeo = new THREE.CircleGeometry(28, 64);
+            const groundMat = new THREE.MeshStandardMaterial({
+                color: 0xdce7f0,
+                roughness: 0.85,
+                metalness: 0.05
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Subtle warm tree skirt platform
+            const skirtGeo = new THREE.CylinderGeometry(3.8, 4.0, 0.12, 48);
+            const skirtMat = new THREE.MeshStandardMaterial({ color: 0x7c1d1d, roughness: 0.9 });
+            const skirt = new THREE.Mesh(skirtGeo, skirtMat);
+            skirt.position.y = 0.06;
+            skirt.receiveShadow = true;
+            scene.add(skirt);
+
+            // Group holding the entire tree assembly
+            treeGroup = new THREE.Group();
+            scene.add(treeGroup);
+
+            buildTreeGeometry();
+            createSnowfall();
+            createGlowTexture();
+            createBackgroundBokeh();
+            createMagicDust();
+            setupControls();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        let glowTexture;
+        /**
+         * Creates a soft radial glow texture for realistic fairy light halos & star bloom
+         */
+        function createGlowTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+            grad.addColorStop(0, 'rgba(255, 250, 210, 1)');
+            grad.addColorStop(0.25, 'rgba(255, 210, 100, 0.7)');
+            grad.addColorStop(0.6, 'rgba(255, 160, 40, 0.2)');
+            grad.addColorStop(1, 'rgba(255, 140, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 64, 64);
+            glowTexture = new THREE.CanvasTexture(canvas);
+        }
+
+        /**
+         * Adds distant glowing winter town bokeh lights for depth and realism
+         */
+        function createBackgroundBokeh() {
+            const count = 80;
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 16 + Math.random() * 14;
+                pos[i * 3] = Math.cos(angle) * dist;
+                pos[i * 3 + 1] = 1 + Math.random() * 10;
+                pos[i * 3 + 2] = Math.sin(angle) * dist;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0xffd180,
+                size: 1.6,
+                map: glowTexture,
+                transparent: true,
+                opacity: 0.45,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+            });
+            scene.add(new THREE.Points(geo, mat));
+        }
+
+        /**
+         * Creates ascending golden magic dust sparkles around the tree
+         */
+        function createMagicDust() {
+            const count = 160;
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const r = 1.2 + Math.random() * 4.5;
+                pos[i * 3] = Math.cos(angle) * r;
+                pos[i * 3 + 1] = Math.random() * 8.5;
+                pos[i * 3 + 2] = Math.sin(angle) * r;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0xffe082,
+                size: 0.18,
+                map: glowTexture,
+                transparent: true,
+                opacity: 0.7,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+            });
+            magicDust = new THREE.Points(geo, mat);
+            scene.add(magicDust);
+        }
+
+        /**
+         * Launches a realistic 3D firework burst in the night sky above the tree
+         */
+        function launchFirework() {
+            const count = 75;
+            const colors = [0xffd166, 0xff595e, 0x8ac926, 0x64b5f6, 0xffeaa7];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            const origin = new THREE.Vector3(
+                (Math.random() - 0.5) * 14,
+                8.5 + Math.random() * 4.5,
+                -4 - Math.random() * 6
+            );
+
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            const velocities = [];
+
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = origin.x;
+                positions[i * 3 + 1] = origin.y;
+                positions[i * 3 + 2] = origin.z;
+
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const speed = 0.06 + Math.random() * 0.12;
+                velocities.push({
+                    x: Math.sin(phi) * Math.cos(theta) * speed,
+                    y: Math.cos(phi) * speed,
+                    z: Math.sin(phi) * Math.sin(theta) * speed
+                });
+            }
+
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({
+                color,
+                size: 0.35,
+                map: glowTexture,
+                transparent: true,
+                opacity: 1,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+            });
+            const points = new THREE.Points(geo, mat);
+            scene.add(points);
+            fireworks.push({ points, velocities, life: 1.0 });
+        }
+
+        /**
+         * Procedurally generates all 3D tree components and assigns their build reveal timings
+         */
+        function buildTreeGeometry() {
+            // 1. Tree Trunk
+            const trunkGeo = new THREE.CylinderGeometry(0.32, 0.52, 2.2, 16);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.95 });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = 1.1;
+            trunk.castShadow = true;
+            registerBuildItem(trunk, 0, 20, 'scale');
+            treeGroup.add(trunk);
+
+            // 2. Wrapped Gift Boxes around the base
+            const giftColors = [0xc1121f, 0xd4a373, 0x0a9396, 0x9b2226, 0xbb3e03, 0x005f73];
+            for (let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2 + (Math.random() * 0.25 - 0.12);
+                const dist = 1.7 + Math.random() * 1.45;
+                const w = 0.55 + Math.random() * 0.45;
+                const h = 0.45 + Math.random() * 0.42;
+                const d = 0.55 + Math.random() * 0.45;
+
+                const giftGroup = new THREE.Group();
+                const box = new THREE.Mesh(
+                    new THREE.BoxGeometry(w, h, d),
+                    new THREE.MeshStandardMaterial({ color: giftColors[i % giftColors.length], roughness: 0.4, metalness: 0.15 })
+                );
+                box.castShadow = true;
+                box.receiveShadow = true;
+                giftGroup.add(box);
+
+                // Golden Ribbons
+                const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: 0.25, metalness: 0.7 });
+                const r1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, h + 0.03, 0.09), ribbonMat);
+                const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, h + 0.03, d + 0.03), ribbonMat);
+                giftGroup.add(r1, r2);
+
+                giftGroup.position.set(Math.cos(angle) * dist, h / 2 + 0.12, Math.sin(angle) * dist);
+                giftGroup.rotation.y = Math.random() * Math.PI;
+                registerBuildItem(giftGroup, 15 + i * 6, 20, 'scale');
+                treeGroup.add(giftGroup);
+            }
+
+            // 3. Layered 3D Evergreen Pine Tiers
+            const tiers = 15;
+            for (let i = 0; i < tiers; i++) {
+                const ratio = i / (tiers - 1); // 0 = bottom, 1 = top
+                const radius = 3.25 * (1 - ratio * 0.78);
+                const height = 1.65 * (1 - ratio * 0.32);
+                const y = 1.8 + ratio * 5.4;
+
+                const shade = i % 3 === 0 ? 0x103824 : (i % 3 === 1 ? 0x174a31 : 0x1e5c3e);
+                const coneGeo = new THREE.ConeGeometry(radius, height, 24, 2);
+                const coneMat = new THREE.MeshStandardMaterial({
+                    color: shade,
+                    roughness: 0.82,
+                    metalness: 0.08,
+                    flatShading: true
+                });
+                const cone = new THREE.Mesh(coneGeo, coneMat);
+                cone.position.y = y;
+                cone.rotation.y = i * 0.52;
+                cone.castShadow = true;
+                cone.receiveShadow = true;
+
+                registerBuildItem(cone, 75 + i * 18, 26, 'scale');
+                treeGroup.add(cone);
+
+                // Subtle snow dusting rim on select tiers
+                if (i % 2 === 0 && i < tiers - 1) {
+                    const snowRimGeo = new THREE.TorusGeometry(radius * 0.82, 0.08, 6, 20);
+                    const snowRimMat = new THREE.MeshStandardMaterial({ color: 0xeaf4fc, roughness: 0.9 });
+                    const snowRim = new THREE.Mesh(snowRimGeo, snowRimMat);
+                    snowRim.rotation.x = Math.PI / 2;
+                    snowRim.position.y = y - height * 0.36;
+                    registerBuildItem(snowRim, 85 + i * 18, 22, 'scale');
+                    treeGroup.add(snowRim);
+                }
+            }
+
+            // 4. Spiraling Golden Tinsel Garland (3D Beads)
+            const garlandPts = 140;
+            const turns = 5.2;
+            const garlandMat = new THREE.MeshStandardMaterial({
+                color: 0xffd166,
+                emissive: 0x664400,
+                roughness: 0.25,
+                metalness: 0.9
+            });
+            const beadGeo = new THREE.SphereGeometry(0.085, 8, 8);
+            for (let i = 0; i < garlandPts; i++) {
+                const t = i / garlandPts;
+                const angle = t * turns * Math.PI * 2;
+                const y = 1.45 + t * 5.95;
+                const r = (3.15 * (1 - t * 0.82)) + 0.08;
+                const bead = new THREE.Mesh(beadGeo, garlandMat);
+                bead.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+                registerBuildItem(bead, 310 + t * 140, 12, 'scale');
+                treeGroup.add(bead);
+            }
+
+            // 5. Metallic Glass Ornaments
+            const ornamentPalettes = [0xe63946, 0xffb703, 0x2a9d8f, 0xd62828, 0xf4a261];
+            const ornGeo = new THREE.SphereGeometry(0.18, 16, 16);
+            for (let i = 0; i < 64; i++) {
+                const t = Math.random() * 0.86 + 0.04;
+                const angle = Math.random() * Math.PI * 2;
+                const y = 1.4 + t * 5.8;
+                const r = 3.05 * (1 - t * 0.82);
+
+                const ornMat = new THREE.MeshStandardMaterial({
+                    color: ornamentPalettes[i % ornamentPalettes.length],
+                    roughness: 0.15,
+                    metalness: 0.85
+                });
+                const orn = new THREE.Mesh(ornGeo, ornMat);
+                orn.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+                registerBuildItem(orn, 420 + Math.random() * 110, 18, 'scale');
+                treeGroup.add(orn);
+            }
+
+            // 6. Twinkling Warm Fairy Lights
+            const lightGeo = new THREE.SphereGeometry(0.065, 8, 8);
+            for (let i = 0; i < 95; i++) {
+                const t = Math.random() * 0.92 + 0.03;
+                const angle = Math.random() * Math.PI * 2;
+                const y = 1.35 + t * 6.0;
+                const r = 3.1 * (1 - t * 0.82) + 0.04;
+
+                const lMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+                const lightBulb = new THREE.Mesh(lightGeo, lMat);
+                lightBulb.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+
+                lightBulb.userData = {
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 0.04 + Math.random() * 0.06,
+                    appearAt: 500 + Math.random() * 90
+                };
+                registerBuildItem(lightBulb, lightBulb.userData.appearAt, 15, 'scale');
+                fairyLights.push(lightBulb);
+                treeGroup.add(lightBulb);
+
+                // Soft glowing halo sprite around every fairy light
+                if (glowTexture) {
+                    const spriteMat = new THREE.SpriteMaterial({
+                        map: glowTexture,
+                        color: 0xffd54f,
+                        transparent: true,
+                        opacity: 0.75,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    });
+                    const halo = new THREE.Sprite(spriteMat);
+                    halo.scale.set(0.52, 0.52, 1);
+                    lightBulb.add(halo);
+                }
+            }
+
+            // 7. Radiant 3D Star Topper
+            const starShape = new THREE.Shape();
+            const spikes = 5, outerR = 0.65, innerR = 0.28;
+            for (let i = 0; i < spikes * 2; i++) {
+                const rad = i % 2 === 0 ? outerR : innerR;
+                const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+                if (i === 0) starShape.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+                else starShape.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            starShape.closePath();
+
+            const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05 });
+            starGeo.center();
+            const starMat = new THREE.MeshStandardMaterial({
+                color: 0xffd43b,
+                emissive: 0xffb703,
+                emissiveIntensity: 0.9,
+                roughness: 0.2,
+                metalness: 0.8
+            });
+            starMesh = new THREE.Mesh(starGeo, starMat);
+            starMesh.position.set(0, 7.95, 0);
+            starMesh.rotation.z = Math.PI; // Upright orientation
+            registerBuildItem(starMesh, 580, 35, 'scale');
+            treeGroup.add(starMesh);
+
+            // Soft glowing halo behind star
+            const haloGeo = new THREE.SphereGeometry(0.95, 16, 16);
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: 0xffe066,
+                transparent: true,
+                opacity: 0.22
+            });
+            starGlowMesh = new THREE.Mesh(haloGeo, haloMat);
+            starGlowMesh.position.set(0, 7.95, 0);
+            registerBuildItem(starGlowMesh, 580, 35, 'scale');
+            treeGroup.add(starGlowMesh);
+        }
+
+        function registerBuildItem(obj, startFrame, duration) {
+            obj.scale.set(0.001, 0.001, 0.001);
+            obj.visible = false;
+            buildItems.push({ obj, startFrame, duration });
+        }
+
+        /**
+         * 3D Falling Snow Particle System
+         */
+        function createSnowfall() {
+            const count = 900;
+            const geo = new THREE.BufferGeometry();
+            snowPositions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                snowPositions[i * 3] = (Math.random() - 0.5) * 32;
+                snowPositions[i * 3 + 1] = Math.random() * 18;
+                snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 32;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 0.14,
+                transparent: true,
+                opacity: 0.85
+            });
+            snowSystem = new THREE.Points(geo, mat);
+            scene.add(snowSystem);
+        }
+
+        /**
+         * Mouse & Touch Controls for 360° Orbiting
+         */
+        function setupControls() {
+            const dom = renderer.domElement;
+
+            dom.addEventListener('pointerdown', (e) => {
+                isDragging = true;
+                prevPointer = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - prevPointer.x;
+                const dy = e.clientY - prevPointer.y;
+                camAngle.theta -= dx * 0.007;
+                camAngle.phi = Math.max(0.35, Math.min(Math.PI / 2 - 0.04, camAngle.phi - dy * 0.006));
+                prevPointer = { x: e.clientX, y: e.clientY };
+                updateCameraPosition();
+            });
+
+            window.addEventListener('pointerup', () => { isDragging = false; });
+
+            dom.addEventListener('wheel', (e) => {
+                camRadius = Math.max(8, Math.min(26, camRadius + e.deltaY * 0.012));
+                updateCameraPosition();
+            }, { passive: true });
+        }
+
+        function updateCameraPosition() {
+            camera.position.x = camRadius * Math.sin(camAngle.phi) * Math.sin(camAngle.theta);
+            camera.position.y = camRadius * Math.cos(camAngle.phi) + lookTarget.y * 0.35;
+            camera.position.z = camRadius * Math.sin(camAngle.phi) * Math.cos(camAngle.theta);
+            camera.lookAt(lookTarget);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /**
+         * Main Animation Loop
+         */
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            buildTime += 1.65;
+
+            // Update glowing top progress bar
+            if (buildProgressBar) {
+                const progressPct = Math.min(100, (buildTime / 615) * 100);
+                buildProgressBar.style.width = `${progressPct}%`;
+            }
+
+            // Update status bar text
+            if (buildTime < 75) {
+                statusTextEl.textContent = '"Placing trunk & wrapped 3D gifts..."';
+            } else if (buildTime < 310) {
+                statusTextEl.textContent = '"Assembling evergreen pine tiers..."';
+            } else if (buildTime < 420) {
+                statusTextEl.textContent = '"Wrapping golden tinsel garland..."';
+            } else if (buildTime < 520) {
+                statusTextEl.textContent = '"Hanging metallic glass ornaments..."';
+            } else if (buildTime < 615) {
+                statusTextEl.textContent = '"Igniting fairy lights & star topper..."';
+            } else {
+                statusTextEl.textContent = '"3D Build Complete! Merry Christmas 🎄"';
+                statusDotEl.classList.remove('bg-amber-400', 'animate-ping');
+                statusDotEl.classList.add('bg-emerald-400');
+                greetingHeader.style.opacity = '1';
+                if (!fireworksLaunchedOnce) {
+                    fireworksLaunchedOnce = true;
+                    showCodeCard();
+                    launchFirework();
+                    setTimeout(launchFirework, 450);
+                    setTimeout(launchFirework, 950);
+                }
+            }
+
+            // Animate each 3D element scaling in with elastic bounce
+            buildItems.forEach(item => {
+                if (buildTime >= item.startFrame) {
+                    item.obj.visible = true;
+                    const p = Math.min(1, (buildTime - item.startFrame) / item.duration);
+                    // Smooth ease-out-back
+                    const c1 = 1.70158;
+                    const c3 = c1 + 1;
+                    const eased = 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+                    const s = Math.max(0.001, eased);
+                    item.obj.scale.set(s, s, s);
+                }
+            });
+
+            // Twinkle fairy lights
+            fairyLights.forEach(bulb => {
+                if (bulb.visible) {
+                    const pulse = 0.65 + Math.sin(time * 0.005 * bulb.userData.speed * 10 + bulb.userData.phase) * 0.35;
+                    bulb.material.color.setRGB(1.0 * pulse, 0.92 * pulse, 0.55 * pulse);
+                }
+            });
+
+            // Spin the 3D star topper gently
+            if (starMesh && starMesh.visible) {
+                starMesh.rotation.y += 0.015;
+                starGlowMesh.scale.setScalar(1 + Math.sin(time * 0.004) * 0.08);
+            }
+
+            // Continuous 3D snowfall
+            const posArr = snowSystem.geometry.attributes.position.array;
+            for (let i = 0; i < posArr.length; i += 3) {
+                posArr[i + 1] -= 0.045;
+                posArr[i] += Math.sin(time * 0.001 + i) * 0.005;
+                if (posArr[i + 1] < 0) posArr[i + 1] = 18;
+            }
+            snowSystem.geometry.attributes.position.needsUpdate = true;
+
+            // Ascending golden magic dust
+            if (magicDust) {
+                const dustArr = magicDust.geometry.attributes.position.array;
+                for (let i = 0; i < dustArr.length; i += 3) {
+                    dustArr[i + 1] += 0.015;
+                    if (dustArr[i + 1] > 8.8) dustArr[i + 1] = 0.2;
+                }
+                magicDust.geometry.attributes.position.needsUpdate = true;
+                magicDust.rotation.y += 0.0018;
+            }
+
+            // Update active 3D fireworks
+            for (let f = fireworks.length - 1; f >= 0; f--) {
+                const fw = fireworks[f];
+                const arr = fw.points.geometry.attributes.position.array;
+                for (let i = 0; i < fw.velocities.length; i++) {
+                    arr[i * 3] += fw.velocities[i].x;
+                    arr[i * 3 + 1] += fw.velocities[i].y;
+                    arr[i * 3 + 2] += fw.velocities[i].z;
+                    fw.velocities[i].y -= 0.002; // Gravity
+                }
+                fw.points.geometry.attributes.position.needsUpdate = true;
+                fw.life -= 0.014;
+                fw.points.material.opacity = Math.max(0, fw.life);
+                if (fw.life <= 0) {
+                    scene.remove(fw.points);
+                    fw.points.geometry.dispose();
+                    fw.points.material.dispose();
+                    fireworks.splice(f, 1);
+                }
+            }
+
+            // Auto-spin camera smoothly when not dragging
+            if (isAutoRotating && !isDragging) {
+                camAngle.theta += 0.0038;
+                updateCameraPosition();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function replayBuild() {
+            buildTime = 0;
+            fireworksLaunchedOnce = false;
+            greetingHeader.style.opacity = '0';
+            hideCodeCard();
+            statusDotEl.classList.add('bg-amber-400', 'animate-ping');
+            statusDotEl.classList.remove('bg-emerald-400');
+            buildItems.forEach(item => {
+                item.obj.visible = false;
+                item.obj.scale.set(0.001, 0.001, 0.001);
+            });
+        }
+
+        function showCodeCard() {
+            codeWishCard.classList.remove('opacity-0', '-translate-y-4', 'pointer-events-none');
+            codeWishCard.classList.add('opacity-100', 'translate-y-0', 'pointer-events-auto');
+        }
+
+        function hideCodeCard() {
+            codeWishCard.classList.add('opacity-0', '-translate-y-4', 'pointer-events-none');
+            codeWishCard.classList.remove('opacity-100', 'translate-y-0', 'pointer-events-auto');
+        }
+
+        function toggleCodeCard() {
+            if (codeWishCard.classList.contains('opacity-100')) {
+                hideCodeCard();
+            } else {
+                showCodeCard();
+            }
+        }
+
+        function toggleAutoRotate() {
+            isAutoRotating = !isAutoRotating;
+            toggleRotateBtn.textContent = isAutoRotating ? '⟳ Auto-Spin: ON' : '⟳ Auto-Spin: OFF';
+        }
+
+        window.onload = function () {
+            initScene();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
